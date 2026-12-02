@@ -44,6 +44,7 @@ public class ChatView implements ChatListener {
 
     private final AssetLoader assets = new AssetLoader();
     private final MarkdownRenderer markdown = new MarkdownRenderer();
+    private final TranscriptJson transcriptJson = new TranscriptJson(markdown);
     private final ChatViewBuilder view = new ChatViewBuilder();
     private final ChatSession session;
     private final AppConfig config;
@@ -506,7 +507,7 @@ public class ChatView implements ChatListener {
     }
 
     private void renderTranscript() {
-        String json = TranscriptJson.toJson(session.getHistory(), markdown);
+        String json = transcriptJson.toJson(session.getHistory());
         scripts.renderTranscript(json);
         search.reapplySearchIfActive(view.searchField.getText());
     }

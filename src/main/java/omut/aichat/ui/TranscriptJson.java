@@ -8,10 +8,16 @@ import omut.aichat.chat.AIChatMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
 
 /**
- * Serialises the chat history into a JSON payload for {@code chat.js}.
+ * Serializes the chat history into a JSON payload for {@code chat.js}.
  * <p>
  * The DOM shape of a transcript row lives in JavaScript. Java only
  * hands over data: message id, role, rendered HTML, and whether the
@@ -24,26 +30,58 @@ final class TranscriptJson {
     private static final Logger log = LoggerFactory.getLogger(TranscriptJson.class);
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    private TranscriptJson() {}
+    private final Map<String, String> htmlCache = new HashMap<>();
+    private final Map<String, String> markdownCache = new HashMap<>();
+
+    private final MarkdownRenderer markdown;
+    private final Function<String, String> htmlRenderer;
+
+    TranscriptJson(MarkdownRenderer markdown) {
+        this(markdown, markdown::renderToHtml);
+    }
+
+    TranscriptJson(
+            MarkdownRenderer markdown,
+            Function<String, String> htmlRenderer
+    ) {
+        this.markdown = Objects.requireNonNull(markdown);
+        this.htmlRenderer = Objects.requireNonNull(htmlRenderer);
+    }
 
     /**
-     * Serialises the history into a JSON array. Each element is:
+     * Serializes the history into a JSON array. Each element is:
      * {@code { "id": "...", "role": "USER|ASSISTANT|SYSTEM",
-     *          "html": "<p>...</p>", "editable": true|false }}.
+     *           "html": "<p>...</p>", "editable": true|false }}.
      * <p>
-     * On serialisation failure (should not happen — we only put
+     * HTML is cached by message ID. Cached entries are invalidated
+     * when the formatted Markdown changes or the message is removed
+     * from the history.
+     * <p>
+     * On serialization failure (should not happen — we only put
      * strings and booleans in) returns an empty array so the UI
      * clears rather than crashes.
      */
-    static String toJson(List<AIChatMessage> history, MarkdownRenderer markdown) {
+    synchronized String toJson(List<AIChatMessage> history) {
         String lastUserId = lastUserId(history);
         ArrayNode array = MAPPER.createArrayNode();
+
+        Set<String> currentIds = new HashSet<>();
+        for (AIChatMessage message : history) {
+            currentIds.add(message.id());
+        }
+
+        htmlCache.keySet().retainAll(currentIds);
+        markdownCache.keySet().retainAll(currentIds);
 
         for (AIChatMessage message : history) {
             ObjectNode node = array.addObject();
             node.put("id", message.id());
             node.put("role", message.role().name());
-            node.put("html", markdown.renderToHtml(markdown.formatMessage(message)));
+
+            String formattedMarkdown = markdown.formatMessage(message);
+            String html = getHtml(message.id(), formattedMarkdown);
+
+            node.put("html", html);
             node.put("editable", message.id().equals(lastUserId));
         }
 
@@ -53,6 +91,21 @@ final class TranscriptJson {
             log.warn("Failed to serialise transcript: {}", e.getMessage());
             return "[]";
         }
+    }
+
+    private String getHtml(String messageId, String formattedMarkdown) {
+        String cachedMarkdown = markdownCache.get(messageId);
+        String cachedHtml = htmlCache.get(messageId);
+
+        if (cachedHtml != null && formattedMarkdown.equals(cachedMarkdown)) {
+            return cachedHtml;
+        }
+
+        String html = htmlRenderer.apply(formattedMarkdown);
+        markdownCache.put(messageId, formattedMarkdown);
+        htmlCache.put(messageId, html);
+
+        return html;
     }
 
     private static String lastUserId(List<AIChatMessage> history) {
