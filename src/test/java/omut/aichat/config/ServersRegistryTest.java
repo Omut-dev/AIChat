@@ -50,7 +50,8 @@ class ServersRegistryTest {
             Files.writeString(configFile(),
                     ConfigKeys.OLLAMA_BASE_URL + "=http://10.0.0.5:8080\n");
 
-            ServersRegistry registry = registry(userConfig());
+            UserConfig userConfig = userConfig();
+            ServersRegistry registry = registry(userConfig);
 
             assertThat(registry.serverIds())
                     .containsExactly(AppConfig.LOCAL_SERVER_ID);
@@ -58,6 +59,8 @@ class ServersRegistryTest {
                     .isEqualTo(AppConfig.LOCAL_SERVER_ID);
             assertThat(registry.serverBaseUrl(AppConfig.LOCAL_SERVER_ID))
                     .isEqualTo("http://10.0.0.5:8080");
+
+            userConfig.flush();
 
             Properties saved = readBack();
             assertThat(saved.getProperty(
@@ -92,7 +95,7 @@ class ServersRegistryTest {
 
             String id = first.addServer("Home", "10.0.0.10", 11434);
 
-            ServersRegistry second = registry(userConfig());
+            ServersRegistry second = registry(userConfig);
 
             assertThat(second.serverIds())
                     .containsExactly(AppConfig.LOCAL_SERVER_ID, id);
@@ -145,7 +148,10 @@ class ServersRegistryTest {
                             + ConfigKeys.serverKey("local", ConfigKeys.SERVER_HOST_SUFFIX)
                             + "=192.168.1.5\n");
 
-            ServersRegistry registry = registry(userConfig());
+            UserConfig userConfig = userConfig();
+            ServersRegistry registry = registry(userConfig);
+
+            userConfig.flush();
 
             Properties saved = readBack();
             assertThat(saved.getProperty(
@@ -431,13 +437,13 @@ class ServersRegistryTest {
         @Test
         @DisplayName("Second initialization does not reset existing server data")
         void secondInitDoesNotResetLocal() {
-            UserConfig firstConfig = userConfig();
-            ServersRegistry first = registry(firstConfig);
+            UserConfig userConfig = userConfig();
+            ServersRegistry first = registry(userConfig);
 
             first.updateServer(AppConfig.LOCAL_SERVER_ID, "My local",
                     "192.168.1.5", 9000);
 
-            ServersRegistry second = registry(userConfig());
+            ServersRegistry second = registry(userConfig);
 
             assertThat(second.serverIds())
                     .containsExactly(AppConfig.LOCAL_SERVER_ID);

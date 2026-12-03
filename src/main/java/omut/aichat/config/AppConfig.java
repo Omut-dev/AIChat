@@ -313,6 +313,10 @@ public class AppConfig {
         return defaults.chatJsPath();
     }
 
+    public void shutdown() {
+        userConfig.shutdown();
+    }
+
     private double resolveTemperature() {
         Double userValue = userConfig.getTemperature();
         if (userValue != null) return userValue;

@@ -303,6 +303,7 @@ public class ChatSession implements ChatCommands {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+        config.shutdown();
     }
 
     public void cancelCurrentRequest() {

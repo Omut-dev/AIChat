@@ -1,4 +1,3 @@
-
 package omut.aichat.config;
 
 import org.junit.jupiter.api.DisplayName;
@@ -75,7 +74,7 @@ class PromptsRegistryTest {
 
             String id = first.addPrompt("Custom", "Custom prompt");
 
-            PromptsRegistry second = registry(userConfig());
+            PromptsRegistry second = registry(userConfig);
 
             assertThat(second.promptIds())
                     .containsExactly(PromptsRegistry.DEFAULT_PROMPT_ID, id);
@@ -423,7 +422,7 @@ class PromptsRegistryTest {
                     "My default",
                     "My custom default text");
 
-            PromptsRegistry second = registry(userConfig());
+            PromptsRegistry second = registry(firstConfig);
 
             assertThat(second.promptIds())
                     .containsExactly(PromptsRegistry.DEFAULT_PROMPT_ID);
