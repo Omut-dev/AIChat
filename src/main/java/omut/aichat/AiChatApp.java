@@ -19,11 +19,12 @@ public class AiChatApp extends Application {
 
     private static final Logger log = LoggerFactory.getLogger(AiChatApp.class);
 
+    private AppConfig config;
     private ChatSession session;
 
     @Override
     public void start(Stage stage) {
-        AppConfig config = new AppConfig();
+        config = new AppConfig();
         Theme.fromId(config.theme()).apply();
         LlmService llmService = new OllamaLlmService(config, config.selectedModel());
         session = new ChatSession(llmService, config);
@@ -50,7 +51,14 @@ public class AiChatApp extends Application {
     @Override
     public void stop() {
         log.info("AIChat shutting down");
-        if (session != null) session.shutdown();
+
+        if (session != null) {
+            session.shutdown();
+        }
+
+        if (config != null) {
+            config.shutdown();
+        }
     }
 
     public static void main(String[] args) {

@@ -3,14 +3,21 @@ package omut.aichat.config;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.*;
+import java.io.IOException;
+import java.io.Reader;
+import java.io.Writer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Persistent user settings stored in ~/.aichat/config.properties.
@@ -29,9 +36,21 @@ public class UserConfig {
 
     private static final String CONFIG_DIR = ".aichat";
     private static final String CONFIG_FILE = "config.properties";
+    private static final long SAVE_DEBOUNCE_MS = 500;
 
     private final Path file;
     private final Properties properties = new Properties();
+
+    private final ScheduledExecutorService saveExecutor =
+            Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread thread = new Thread(r, "user-config-save");
+                thread.setDaemon(true);
+                return thread;
+            });
+
+    private ScheduledFuture<?> pendingSave;
+    private boolean dirty;
+    private boolean closed;
 
     public UserConfig() {
         this(Path.of(System.getProperty("user.home"), CONFIG_DIR, CONFIG_FILE));
@@ -47,6 +66,7 @@ public class UserConfig {
             log.debug("User config not found at {} — starting with empty settings", file);
             return;
         }
+
         try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             properties.load(reader);
             log.debug("Loaded {} user settings from {}", properties.size(), file);
@@ -56,18 +76,106 @@ public class UserConfig {
         }
     }
 
+    /**
+     * Schedules persistence after a period of inactivity.
+     * Subsequent changes reset the debounce timer.
+     */
     private synchronized void save() {
+        dirty = true;
+
+        if (closed) {
+            writeToDisk();
+            return;
+        }
+
+        if (pendingSave != null) {
+            pendingSave.cancel(false);
+        }
+
+        pendingSave = saveExecutor.schedule(() -> {
+            synchronized (UserConfig.this) {
+                pendingSave = null;
+                writeToDisk();
+            }
+        }, SAVE_DEBOUNCE_MS, TimeUnit.MILLISECONDS);
+    }
+
+    /**
+     * Immediately persists pending changes, if any.
+     */
+    public synchronized void flush() {
+        cancelPendingSave();
+        writeToDisk();
+    }
+
+    /**
+     * Flushes pending changes and stops the background executor.
+     * Subsequent changes are persisted synchronously.
+     */
+    public synchronized void shutdown() {
+        if (closed) {
+            return;
+        }
+
+        closed = true;
+        cancelPendingSave();
+        writeToDisk();
+        saveExecutor.shutdown();
+    }
+
+    private void cancelPendingSave() {
+        if (pendingSave != null) {
+            pendingSave.cancel(false);
+            pendingSave = null;
+        }
+    }
+
+    /**
+     * Writes the current properties to a temporary file and replaces
+     * the configuration file atomically when the filesystem supports it.
+     */
+    synchronized void writeToDisk() {
+        if (!dirty) {
+            return;
+        }
+
         Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
+
         try {
-            Files.createDirectories(file.getParent());
+            Path parent = file.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+
             try (Writer writer = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
                 properties.store(writer, "AIChat user settings");
             }
-            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+
+            try {
+                Files.move(
+                        tmp,
+                        file,
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE
+                );
+            } catch (AtomicMoveNotSupportedException e) {
+                log.debug("Atomic move is not supported for {} — using regular replacement", file);
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+            }
+
+            dirty = false;
             log.debug("Saved {} user settings to {}", properties.size(), file);
+
         } catch (IOException e) {
             log.warn("Failed to save user config {} — settings will not persist: {}",
                     file, e.getMessage());
+
+            try {
+                Files.deleteIfExists(tmp);
+            } catch (IOException cleanupError) {
+                log.debug("Failed to remove temporary config file {}: {}",
+                        tmp, cleanupError.getMessage());
+            }
         }
     }
 

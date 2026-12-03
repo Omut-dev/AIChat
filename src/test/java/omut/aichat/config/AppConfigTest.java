@@ -58,10 +58,15 @@ class AppConfigTest {
         @Test
         @DisplayName("temperature")
         void temperature() throws IOException {
-            AppConfig c = config();
+            UserConfig userConfig = new UserConfig(configFile());
+            AppConfig c = new AppConfig(userConfig);
+
             c.setTemperature(1.2);
 
             assertThat(c.temperature()).isEqualTo(1.2);
+
+            userConfig.flush();
+
             assertThat(readBack().getProperty(ConfigKeys.OLLAMA_TEMPERATURE))
                     .isEqualTo("1.2");
         }
@@ -69,10 +74,15 @@ class AppConfigTest {
         @Test
         @DisplayName("requestTimeoutMinutes")
         void timeout() throws IOException {
-            AppConfig c = config();
+            UserConfig userConfig = new UserConfig(configFile());
+            AppConfig c = new AppConfig(userConfig);
+
             c.setRequestTimeoutMinutes(15);
 
             assertThat(c.requestTimeoutMinutes()).isEqualTo(15);
+
+            userConfig.flush();
+
             assertThat(readBack().getProperty(ConfigKeys.OLLAMA_REQUEST_TIMEOUT_MINUTES))
                     .isEqualTo("15");
         }
@@ -80,10 +90,15 @@ class AppConfigTest {
         @Test
         @DisplayName("historyMaxMessages")
         void history() throws IOException {
-            AppConfig c = config();
+            UserConfig userConfig = new UserConfig(configFile());
+            AppConfig c = new AppConfig(userConfig);
+
             c.setHistoryMaxMessages(50);
 
             assertThat(c.historyMaxMessages()).isEqualTo(50);
+
+            userConfig.flush();
+
             assertThat(readBack().getProperty(ConfigKeys.CHAT_HISTORY_MAX_MESSAGES))
                     .isEqualTo("50");
         }
@@ -91,10 +106,15 @@ class AppConfigTest {
         @Test
         @DisplayName("attachMaxChars")
         void attach() throws IOException {
-            AppConfig c = config();
+            UserConfig userConfig = new UserConfig(configFile());
+            AppConfig c = new AppConfig(userConfig);
+
             c.setAttachMaxChars(200_000);
 
             assertThat(c.attachMaxChars()).isEqualTo(200_000);
+
+            userConfig.flush();
+
             assertThat(readBack().getProperty(ConfigKeys.CHAT_ATTACH_MAX_CHARS))
                     .isEqualTo("200000");
         }
@@ -102,12 +122,17 @@ class AppConfigTest {
         @Test
         @DisplayName("baseUrl updates the active server")
         void baseUrl() throws IOException {
-            AppConfig c = config();
+            UserConfig userConfig = new UserConfig(configFile());
+            AppConfig c = new AppConfig(userConfig);
+
             c.setBaseUrl("http://192.168.1.5:11434");
 
             assertThat(c.getBaseUrl()).isEqualTo("http://192.168.1.5:11434");
 
+            userConfig.flush();
+
             Properties saved = readBack();
+
             assertThat(saved.getProperty(
                     ConfigKeys.serverKey("local", ConfigKeys.SERVER_HOST_SUFFIX)))
                     .isEqualTo("192.168.1.5");
@@ -122,12 +147,17 @@ class AppConfigTest {
         @Test
         @DisplayName("systemPrompt")
         void systemPrompt() throws IOException {
-            AppConfig c = config();
+            UserConfig userConfig = new UserConfig(configFile());
+            AppConfig c = new AppConfig(userConfig);
+
             c.setSystemPrompt("be concise");
 
             assertThat(c.systemPrompt()).isEqualTo("be concise");
 
+            userConfig.flush();
+
             Properties saved = readBack();
+
             assertThat(saved.getProperty(
                     ConfigKeys.promptKey("default", ConfigKeys.PROMPT_TEXT_SUFFIX)))
                     .isEqualTo("be concise");
@@ -159,13 +189,17 @@ class AppConfigTest {
         @Test
         @DisplayName("A second config on the same file sees the saved values")
         void reloaded() {
-            AppConfig first = config();
+            UserConfig userConfig = new UserConfig(configFile());
+            AppConfig first = new AppConfig(userConfig);
+
             first.setTemperature(0.9);
             first.setRequestTimeoutMinutes(20);
             first.setHistoryMaxMessages(42);
             first.setAttachMaxChars(77_000);
             first.setBaseUrl("http://localhost:8080");
             first.setSystemPrompt("hello");
+
+            userConfig.flush();
 
             AppConfig second = new AppConfig(new UserConfig(configFile()));
 
@@ -265,10 +299,14 @@ class AppConfigTest {
         @Test
         @DisplayName("Second AppConfig does not overwrite an existing prompt")
         void secondInitDoesNotTouchPrompt() {
-            AppConfig first = config();
+            UserConfig userConfig = new UserConfig(configFile());
+            AppConfig first = new AppConfig(userConfig);
+
             first.updatePrompt(AppConfig.DEFAULT_PROMPT_ID, "Custom", "custom text");
 
-            AppConfig second = new AppConfig(new UserConfig(configFile()));
+            userConfig.flush();
+
+            AppConfig second = config();
 
             assertThat(second.systemPrompt()).isEqualTo("custom text");
             assertThat(second.promptIds()).containsExactly(AppConfig.DEFAULT_PROMPT_ID);
