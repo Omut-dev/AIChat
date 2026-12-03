@@ -3,6 +3,7 @@ package omut.aichat.config;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CountDownLatch;
@@ -61,7 +62,7 @@ class UserConfigTest {
     }
 
     @Test
-    void shutdownPersistsPendingChanges() throws Exception {
+    void shutdownPersistsPendingChanges() {
         Path configFile = tempDir.resolve("config.properties");
 
         CountingUserConfig config = new CountingUserConfig(configFile);
@@ -80,6 +81,72 @@ class UserConfigTest {
             assertThat(loadedConfig.getSelectedModel()).isEqualTo("llama3");
         } finally {
             loadedConfig.shutdown();
+        }
+    }
+
+    @Test
+    void changesAfterShutdownArePersistedImmediately() {
+        Path configFile = tempDir.resolve("config.properties");
+        CountingUserConfig config = new CountingUserConfig(configFile);
+
+        config.shutdown();
+        int writesAfterShutdown = config.writeCount.get();
+
+        config.setTheme("dark");
+
+        assertThat(config.writeCount.get()).isEqualTo(writesAfterShutdown + 1);
+
+        UserConfig loadedConfig = new UserConfig(configFile);
+        try {
+            assertThat(loadedConfig.getTheme()).isEqualTo("dark");
+        } finally {
+            loadedConfig.shutdown();
+        }
+    }
+
+    @Test
+    void shutdownCanBeCalledMultipleTimes() {
+        CountingUserConfig config =
+                new CountingUserConfig(tempDir.resolve("config.properties"));
+
+        config.setTheme("dark");
+
+        config.shutdown();
+        config.shutdown();
+
+        assertThat(config.writeCount.get()).isEqualTo(1);
+    }
+
+    @Test
+    void flushWithoutChangesDoesNotCreateFile() {
+        Path configFile = tempDir.resolve("config.properties");
+        UserConfig config = new UserConfig(configFile);
+
+        try {
+            config.flush();
+
+            assertThat(Files.exists(configFile)).isFalse();
+        } finally {
+            config.shutdown();
+        }
+    }
+
+    @Test
+    void invalidNumericValuesAreIgnored() throws IOException {
+        Path configFile = tempDir.resolve("config.properties");
+
+        Files.writeString(configFile, """
+            ollama.temperature=invalid
+            ollama.request.timeout.minutes=invalid
+            """);
+
+        UserConfig config = new UserConfig(configFile);
+
+        try {
+            assertThat(config.getTemperature()).isNull();
+            assertThat(config.getRequestTimeoutMinutes()).isNull();
+        } finally {
+            config.shutdown();
         }
     }
 

@@ -312,4 +312,22 @@ class AppConfigTest {
             assertThat(second.promptIds()).containsExactly(AppConfig.DEFAULT_PROMPT_ID);
         }
     }
+
+    @Test
+    void shutdownPersistsPendingChanges() {
+        Path file = configFile();
+
+        UserConfig userConfig = new UserConfig(file);
+        AppConfig config = new AppConfig(userConfig);
+
+        config.setSelectedModel("llama3");
+        config.shutdown();
+
+        UserConfig reloaded = new UserConfig(file);
+        try {
+            assertThat(reloaded.getSelectedModel()).isEqualTo("llama3");
+        } finally {
+            reloaded.shutdown();
+        }
+    }
 }
