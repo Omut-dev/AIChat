@@ -4,13 +4,22 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
 
 class UserConfigTest {
 
@@ -147,6 +156,86 @@ class UserConfigTest {
             assertThat(config.getRequestTimeoutMinutes()).isNull();
         } finally {
             config.shutdown();
+        }
+    }
+
+    @Test
+    void load_whenFileIsDirectory_shouldHandleIOException() throws IOException {
+        Path dirInsteadOfFile = tempDir.resolve("config.properties");
+        Files.createDirectories(dirInsteadOfFile);
+
+        UserConfig config = new UserConfig(dirInsteadOfFile);
+
+        try {
+            assertThat(config.getBaseUrl()).isNull();
+            assertThat(config.getTheme()).isNull();
+        } finally {
+            config.shutdown();
+        }
+    }
+
+    @Test
+    void writeToDisk_whenParentIsFile_shouldHandleIOException() throws IOException {
+        Path parentFile = tempDir.resolve("parent-file");
+        Files.createFile(parentFile);
+
+        Path invalidConfigPath = parentFile.resolve("config.properties");
+
+        UserConfig config = new UserConfig(invalidConfigPath);
+
+        config.setTheme("dark");
+        config.flush();
+
+        assertThat(config.getTheme()).isEqualTo("dark");
+
+        config.shutdown();
+    }
+
+    @Test
+    void writeToDisk_whenAtomicMoveNotSupported_shouldFallbackToRegularMove() {
+        try (var mockedFiles = mockStatic(Files.class)) {
+            mockedFiles.when(() -> Files.newBufferedWriter(any(Path.class), eq(StandardCharsets.UTF_8)))
+                    .thenReturn(mock(java.io.BufferedWriter.class));
+
+            mockedFiles.when(() -> Files.move(
+                            any(Path.class), any(Path.class),
+                            eq(StandardCopyOption.REPLACE_EXISTING),
+                            eq(StandardCopyOption.ATOMIC_MOVE)))
+                    .thenThrow(new AtomicMoveNotSupportedException("src", "dst", "reason"));
+
+            Path dummy = Paths.get("dummy");
+            mockedFiles.when(() -> Files.move(
+                            any(Path.class), any(Path.class),
+                            eq(StandardCopyOption.REPLACE_EXISTING)))
+                    .thenReturn(dummy);
+
+            mockedFiles.when(() -> Files.exists(any(Path.class))).thenReturn(false);
+            mockedFiles.when(() -> Files.createDirectories(any(Path.class))).thenReturn(dummy);
+
+            UserConfig config = new UserConfig(tempDir.resolve("config.properties"));
+            config.setTheme("dark");
+            config.flush();
+
+            mockedFiles.verify(() -> Files.move(
+                    any(Path.class), any(Path.class),
+                    eq(StandardCopyOption.REPLACE_EXISTING)), times(1));
+        }
+    }
+
+    @Test
+    void writeToDisk_whenCleanupFails_shouldHandleNestedIOException() {
+        try (var mockedFiles = mockStatic(Files.class)) {
+            mockedFiles.when(() -> Files.newBufferedWriter(any(Path.class), eq(StandardCharsets.UTF_8)))
+                    .thenThrow(new IOException("Disk full"));
+
+            mockedFiles.when(() -> Files.deleteIfExists(any(Path.class)))
+                    .thenThrow(new IOException("Cannot delete"));
+
+            UserConfig config = new UserConfig(tempDir.resolve("config.properties"));
+            config.setTheme("dark");
+            config.flush();
+
+            assertThat(config.getTheme()).isEqualTo("dark");
         }
     }
 
