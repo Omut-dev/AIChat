@@ -412,6 +412,28 @@ class ChatExporterTest {
             assertThat(file).exists();
             assertThat(Files.size(file)).isGreaterThan(100);
         }
+
+
+        @Test
+        @DisplayName("All HTML special characters are escaped")
+        void allSpecialCharactersEscaped() throws IOException {
+            String html = exportHtml(List.of(
+                    AIChatMessage.user("& < > \" '")
+            ));
+
+            assertThat(html).contains("&amp; &lt; &gt; &quot; &#39;");
+        }
+
+        @Test
+        @DisplayName("Text without special characters remains unchanged")
+        void plainTextUnchanged() throws IOException {
+            String html = exportHtml(List.of(
+                    AIChatMessage.user("plain text 123")
+            ));
+
+            assertThat(html).contains("plain text 123");
+        }
+
     }
 
     @Test
@@ -450,4 +472,49 @@ class ChatExporterTest {
         ChatExporter.exportPdf(history, file);
         return file;
     }
+
+
+    @Nested
+    @DisplayName("roleHeader")
+    class RoleHeader {
+
+        @Test
+        @DisplayName("USER role returns You")
+        void user() {
+            assertThat(ChatExporter.roleHeader(AIChatMessage.user("hello")))
+                    .isEqualTo("You");
+        }
+
+        @Test
+        @DisplayName("ASSISTANT role includes model")
+        void assistantWithModel() {
+            assertThat(ChatExporter.roleHeader(
+                    AIChatMessage.assistant("hello", 0L, "qwen2.5:7b")))
+                    .isEqualTo("AI (qwen2.5:7b)");
+        }
+
+        @Test
+        @DisplayName("ASSISTANT role without model returns AI")
+        void assistantWithoutModel() {
+            assertThat(ChatExporter.roleHeader(
+                    AIChatMessage.assistant("hello", 0L, null)))
+                    .isEqualTo("AI");
+        }
+
+        @Test
+        @DisplayName("ASSISTANT role with blank model returns AI")
+        void assistantWithBlankModel() {
+            assertThat(ChatExporter.roleHeader(
+                    AIChatMessage.assistant("hello", 0L, "   ")))
+                    .isEqualTo("AI");
+        }
+
+        @Test
+        @DisplayName("SYSTEM role returns System")
+        void system() {
+            assertThat(ChatExporter.roleHeader(AIChatMessage.system("prompt")))
+                    .isEqualTo("System");
+        }
+    }
+
 }

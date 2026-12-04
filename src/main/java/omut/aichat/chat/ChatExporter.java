@@ -189,7 +189,7 @@ public class ChatExporter {
         @Override public void close() { doc.close(); }
     }
 
-    private static String roleHeader(AIChatMessage msg) {
+    static String roleHeader(AIChatMessage msg) {
         return switch (msg.role()) {
             case USER -> "You";
             case ASSISTANT -> msg.model() != null && !msg.model().isBlank()
@@ -209,6 +209,7 @@ public class ChatExporter {
         return s.replace("&", "&amp;")
                 .replace("<", "&lt;")
                 .replace(">", "&gt;")
-                .replace("\"", "&quot;");
+                .replace("\"", "&quot;")
+                .replace("'", "&#39;");
     }
 }

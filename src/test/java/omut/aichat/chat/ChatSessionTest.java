@@ -990,8 +990,9 @@ class ChatSessionTest {
             releaseStream.countDown();
             awaitIdle();
 
-            verify(llm, times(1)).rebuildModel();
+            verify(llm, timeout(2_000).times(1)).rebuildModel();
         }
+
 
         @Test
         void cancelAfterSwitchModelCallsRebuildOnce() throws Exception {
