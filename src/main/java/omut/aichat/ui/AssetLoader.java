@@ -31,11 +31,11 @@ public final class AssetLoader {
                 .render(css, js, theme.bodyClass(), body);
     }
 
-    private HtmlTemplate template(String path) {
+    HtmlTemplate template(String path) {
         return templateCache.computeIfAbsent(path, HtmlTemplate::new);
     }
 
-    private String asset(String path) {
+    String asset(String path) {
         return assetCache.computeIfAbsent(path, HtmlTemplate::readResource);
     }
 }
