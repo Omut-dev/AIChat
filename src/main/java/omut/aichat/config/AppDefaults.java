@@ -31,22 +31,26 @@ final class AppDefaults {
     private final Properties properties = new Properties();
 
     AppDefaults() {
-        load();
+        this(PROPERTIES_FILE);
     }
 
-    private void load() {
-        try (InputStream in = AppDefaults.class.getResourceAsStream(PROPERTIES_FILE)) {
+    AppDefaults(String propertiesFile) {
+        load(propertiesFile);
+    }
+
+    private void load(String propertiesFile) {
+        try (InputStream in = AppDefaults.class.getResourceAsStream(propertiesFile)) {
             if (in == null) {
                 log.warn("Properties file not found on classpath: {} — using built-in defaults",
-                        PROPERTIES_FILE);
+                        propertiesFile);
                 return;
             }
             try (Reader reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {
                 properties.load(reader);
-                log.debug("Loaded {} properties from {}", properties.size(), PROPERTIES_FILE);
+                log.debug("Loaded {} properties from {}", properties.size(), propertiesFile);
             }
         } catch (IOException e) {
-            log.warn("Failed to read {} — using built-in defaults: {}", PROPERTIES_FILE, e.getMessage());
+            log.warn("Failed to read {} — using built-in defaults: {}", propertiesFile, e.getMessage());
         }
     }
 
@@ -132,5 +136,4 @@ final class AppDefaults {
             return defaultValue;
         }
     }
-
 }
