@@ -236,7 +236,7 @@ public class ChatSession implements ChatCommands {
             return;
         }
 
-        requestRebuild();
+        if (requestRebuildFailed()) return;
 
         submit(metaWorker, () -> {
             try {
@@ -335,7 +335,7 @@ public class ChatSession implements ChatCommands {
     public void applySettings(AppSettings settings) {
         if (settings == null) return;
 
-        requestRebuild();
+        if (requestRebuildFailed()) return;
 
         submit(metaWorker, () -> {
             try {
@@ -356,7 +356,7 @@ public class ChatSession implements ChatCommands {
     public void switchServer(String serverId) {
         if (serverId == null || serverId.isBlank()) return;
 
-        requestRebuild();
+        if (requestRebuildFailed()) return;
 
         submit(metaWorker, () -> {
             try {
@@ -419,16 +419,19 @@ public class ChatSession implements ChatCommands {
         }
     }
 
-    private synchronized void requestRebuild() {
+    private synchronized boolean requestRebuildFailed() {
         if (requestToken.get() != null) {
             pendingRebuild.set(true);
-        } else {
-            try {
-                llmService.rebuildModel();
-            } catch (Exception e) {
-                log.error("Failed to rebuild model synchronously", e);
-                dispatcher.notice("Failed to rebuild model: " + e.getMessage(), NoticeLevel.ERROR);
-            }
+            return false;
+        }
+
+        try {
+            llmService.rebuildModel();
+            return false;
+        } catch (Exception e) {
+            log.error("Failed to rebuild model synchronously", e);
+            dispatcher.notice("Failed to rebuild model: " + e.getMessage(), NoticeLevel.ERROR);
+            return true;
         }
     }
 
