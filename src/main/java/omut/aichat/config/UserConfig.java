@@ -70,7 +70,8 @@ public class UserConfig {
         try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             properties.load(reader);
             log.debug("Loaded {} user settings from {}", properties.size(), file);
-        } catch (IOException e) {
+        } catch (IOException | IllegalArgumentException e) {
+            properties.clear();
             log.warn("Failed to read user config {} — starting with empty settings: {}",
                     file, e.getMessage());
         }
@@ -342,15 +343,6 @@ public class UserConfig {
         return properties.getProperty(ConfigKeys.CHAT_SYSTEM_PROMPT);
     }
 
-    public synchronized void setSystemPrompt(String prompt) {
-        if (prompt == null || prompt.isBlank()) {
-            properties.remove(ConfigKeys.CHAT_SYSTEM_PROMPT);
-        } else {
-            properties.setProperty(ConfigKeys.CHAT_SYSTEM_PROMPT, prompt);
-        }
-        save();
-    }
-
     public synchronized String getSelectedModel() {
         return properties.getProperty(ConfigKeys.OLLAMA_SELECTED_MODEL);
     }
@@ -378,7 +370,16 @@ public class UserConfig {
     }
 
     public synchronized Double getTemperature() {
-        return parseDouble(ConfigKeys.OLLAMA_TEMPERATURE);
+        String value = properties.getProperty(ConfigKeys.OLLAMA_TEMPERATURE);
+        if (value == null || value.isBlank()) return null;
+
+        try {
+            return Double.parseDouble(value.trim());
+        } catch (NumberFormatException e) {
+            log.warn("Invalid double in user config: {} = '{}' — ignoring",
+                    ConfigKeys.OLLAMA_TEMPERATURE, value);
+            return null;
+        }
     }
 
     public synchronized void setTemperature(Double value) {
@@ -427,17 +428,6 @@ public class UserConfig {
             properties.setProperty(ConfigKeys.CHAT_ATTACH_MAX_CHARS, value.toString());
         }
         save();
-    }
-
-    private Double parseDouble(String key) {
-        String value = properties.getProperty(key);
-        if (value == null || value.isBlank()) return null;
-        try {
-            return Double.parseDouble(value.trim());
-        } catch (NumberFormatException e) {
-            log.warn("Invalid double in user config: {} = '{}' — ignoring", key, value);
-            return null;
-        }
     }
 
     private Integer parseInt(String key) {

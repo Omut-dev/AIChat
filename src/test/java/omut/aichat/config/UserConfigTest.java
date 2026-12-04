@@ -10,8 +10,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Properties;
+import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -236,6 +238,130 @@ class UserConfigTest {
             config.flush();
 
             assertThat(config.getTheme()).isEqualTo("dark");
+        }
+    }
+
+    @Test
+    void splitCsv_whenNull_shouldReturnEmptyList() {
+        assertThat(UserConfig.splitCsv(null)).isEmpty();
+    }
+
+    @Test
+    void splitCsv_whenEmptyOrBlank_shouldReturnEmptyList() {
+        assertThat(UserConfig.splitCsv("")).isEmpty();
+        assertThat(UserConfig.splitCsv("   ")).isEmpty();
+    }
+
+    @Test
+    void splitCsv_shouldTrimTokensAndIgnoreEmptyEntries() {
+        assertThat(UserConfig.splitCsv(", first, ,second,, third,"))
+                .containsExactly("first", "second", "third");
+    }
+
+    @Test
+    void splitCsv_shouldPreserveDuplicates() {
+        assertThat(UserConfig.splitCsv("first,second,first"))
+                .containsExactly("first", "second", "first");
+    }
+
+    @Test
+    void load_whenPropertiesFileIsCorrupted_shouldStartWithEmptySettings() throws IOException {
+        Path configFile = tempDir.resolve("config.properties");
+
+        Files.writeString(configFile, """
+            ollama.temperature=0.5
+            ollama.selected.model=llama3
+            broken=\\uZZZZ
+            """);
+
+        UserConfig config = new UserConfig(configFile);
+
+        try {
+            assertThat(config.getTemperature()).isNull();
+            assertThat(config.getSelectedModel()).isNull();
+            assertThat(config.getBaseUrl()).isNull();
+            assertThat(config.getServerList()).isEmpty();
+            assertThat(config.getPromptsList()).isEmpty();
+        } finally {
+            config.shutdown();
+        }
+    }
+
+    @Test
+    void concurrentUpdates_shouldPersistAllPropertiesWithoutCorruption() throws Exception {
+        Path configFile = tempDir.resolve("config.properties");
+
+        int threadCount = 8;
+        int updatesPerThread = 50;
+
+        UserConfig config = new UserConfig(configFile);
+        ExecutorService executor = Executors.newFixedThreadPool(threadCount);
+
+        CountDownLatch ready = new CountDownLatch(threadCount);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<?>> futures = new ArrayList<>();
+
+        try {
+            for (int thread = 0; thread < threadCount; thread++) {
+                int threadId = thread;
+
+                futures.add(executor.submit(() -> {
+                    ready.countDown();
+
+                    if (!start.await(5, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException(
+                                "Timed out waiting for concurrent start"
+                        );
+                    }
+
+                    for (int i = 0; i < updatesPerThread; i++) {
+                        String promptId = "prompt-" + threadId + "-" + i;
+                        String value = "text-" + threadId + "-" + i;
+
+                        config.setPromptField(
+                                promptId,
+                                ConfigKeys.PROMPT_TEXT_SUFFIX,
+                                value
+                        );
+                    }
+
+                    return null;
+                }));
+            }
+
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+
+            for (Future<?> future : futures) {
+                future.get(10, TimeUnit.SECONDS);
+            }
+
+            config.flush();
+
+            Properties saved = new Properties();
+
+            try (var reader = Files.newBufferedReader(configFile, StandardCharsets.UTF_8)) {
+                saved.load(reader);
+            }
+
+            assertThat(saved).hasSize(threadCount * updatesPerThread);
+
+            for (int thread = 0; thread < threadCount; thread++) {
+                for (int i = 0; i < updatesPerThread; i++) {
+                    String promptId = "prompt-" + thread + "-" + i;
+                    String key = ConfigKeys.promptKey(
+                            promptId,
+                            ConfigKeys.PROMPT_TEXT_SUFFIX
+                    );
+
+                    assertThat(saved.getProperty(key))
+                            .isEqualTo("text-" + thread + "-" + i);
+                }
+            }
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+            config.shutdown();
         }
     }
 
