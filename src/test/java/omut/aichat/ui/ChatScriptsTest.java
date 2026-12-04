@@ -1,14 +1,9 @@
 package omut.aichat.ui;
 
-import javafx.application.Platform;
-import javafx.scene.web.WebEngine;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.FutureTask;
-import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -21,38 +16,22 @@ import static org.mockito.Mockito.when;
 
 class ChatScriptsTest {
 
-    private WebEngine engine;
+    private Function<String, Object> scriptExecutor;
     private ChatScripts scripts;
 
-    @BeforeAll
-    static void initJavaFx() throws InterruptedException {
-        CountDownLatch latch = new CountDownLatch(1);
-
-        try {
-            Platform.startup(latch::countDown);
-        } catch (IllegalStateException e) {
-            Platform.runLater(latch::countDown);
-        }
-
-        assertTrue(latch.await(10, TimeUnit.SECONDS),
-                "JavaFX Toolkit initialization timed out");
-    }
-
     @BeforeEach
-    void setUp() throws Exception {
-        FutureTask<WebEngine> task = new FutureTask<>(() -> mock(WebEngine.class));
-        Platform.runLater(task);
-
-        engine = task.get(10, TimeUnit.SECONDS);
-        scripts = new ChatScripts(engine);
+    @SuppressWarnings("unchecked")
+    void setUp() {
+        scriptExecutor = mock(Function.class);
+        scripts = new ChatScripts(scriptExecutor);
     }
 
     @Test
     void beginStreaming_shouldCallCorrectJavaScriptFunction() {
         scripts.beginStreaming();
 
-        verify(engine).executeScript("beginStreaming();");
-        verifyNoMoreInteractions(engine);
+        verify(scriptExecutor).apply("beginStreaming();");
+        verifyNoMoreInteractions(scriptExecutor);
     }
 
     @Test
@@ -61,9 +40,9 @@ class ChatScriptsTest {
 
         scripts.updateStreamingMessage(html);
 
-        verify(engine).executeScript(
+        verify(scriptExecutor).apply(
                 "updateStreamingMessage(" + MarkdownRenderer.jsStringLiteral(html) + ");");
-        verifyNoMoreInteractions(engine);
+        verifyNoMoreInteractions(scriptExecutor);
     }
 
     @Test
@@ -72,69 +51,65 @@ class ChatScriptsTest {
 
         scripts.renderTranscript(json);
 
-        verify(engine).executeScript(
+        verify(scriptExecutor).apply(
                 "renderTranscript(" + MarkdownRenderer.jsStringLiteral(json) + ");");
-        verifyNoMoreInteractions(engine);
+        verifyNoMoreInteractions(scriptExecutor);
     }
 
     @Test
     void setBusy_shouldCallCorrectJavaScriptFunction() {
         scripts.setBusy(true);
 
-        verify(engine).executeScript("setBusy(true);");
-        verifyNoMoreInteractions(engine);
+        verify(scriptExecutor).apply("setBusy(true);");
+        verifyNoMoreInteractions(scriptExecutor);
     }
 
     @Test
     void setBusy_whenFalse_shouldPassFalseToJavaScript() {
         scripts.setBusy(false);
 
-        verify(engine).executeScript("setBusy(false);");
-        verifyNoMoreInteractions(engine);
+        verify(scriptExecutor).apply("setBusy(false);");
+        verifyNoMoreInteractions(scriptExecutor);
     }
 
     @Test
     void scrollIfAtBottom_shouldCallCorrectJavaScriptExpression() {
         scripts.scrollIfAtBottom();
 
-        verify(engine).executeScript("if (isAtBottom()) scrollToBottom();");
-        verifyNoMoreInteractions(engine);
+        verify(scriptExecutor).apply("if (isAtBottom()) scrollToBottom();");
+        verifyNoMoreInteractions(scriptExecutor);
     }
 
     @Test
     void scrollToBottom_shouldCallCorrectJavaScriptFunction() {
         scripts.scrollToBottom();
 
-        verify(engine).executeScript("scrollToBottom();");
-        verifyNoMoreInteractions(engine);
+        verify(scriptExecutor).apply("scrollToBottom();");
+        verifyNoMoreInteractions(scriptExecutor);
     }
 
     @Test
     void highlightMatches_shouldReturnNumberOfMatches() {
-        when(engine.executeScript(
-                "highlightMatches(" + MarkdownRenderer.jsStringLiteral("hello") + ");"))
-                .thenReturn(3);
+        String script = "highlightMatches(" + MarkdownRenderer.jsStringLiteral("hello") + ");";
+        when(scriptExecutor.apply(script)).thenReturn(3);
 
         int result = scripts.highlightMatches("hello");
 
         assertEquals(3, result);
-        verify(engine).executeScript(
-                "highlightMatches(" + MarkdownRenderer.jsStringLiteral("hello") + ");");
-        verifyNoMoreInteractions(engine);
+        verify(scriptExecutor).apply(script);
+        verifyNoMoreInteractions(scriptExecutor);
     }
 
     @Test
     void highlightMatches_whenResultIsNotNumber_shouldReturnZero() {
-        when(engine.executeScript(
-                "highlightMatches(" + MarkdownRenderer.jsStringLiteral("hello") + ");"))
-                .thenReturn("invalid");
+        String script = "highlightMatches(" + MarkdownRenderer.jsStringLiteral("hello") + ");";
+        when(scriptExecutor.apply(script)).thenReturn("invalid");
 
         int result = scripts.highlightMatches("hello");
 
         assertEquals(0, result);
-        verify(engine).executeScript(
-                "highlightMatches(" + MarkdownRenderer.jsStringLiteral("hello") + ");");
-        verifyNoMoreInteractions(engine);
+        verify(scriptExecutor).apply(script);
+        verifyNoMoreInteractions(scriptExecutor);
     }
 
     @Test
@@ -142,8 +117,8 @@ class ChatScriptsTest {
         int result = scripts.highlightMatches(null);
 
         assertEquals(0, result);
-        verify(engine).executeScript("clearHighlight();");
-        verifyNoMoreInteractions(engine);
+        verify(scriptExecutor).apply("clearHighlight();");
+        verifyNoMoreInteractions(scriptExecutor);
     }
 
     @Test
@@ -151,8 +126,8 @@ class ChatScriptsTest {
         int result = scripts.highlightMatches("   ");
 
         assertEquals(0, result);
-        verify(engine).executeScript("clearHighlight();");
-        verifyNoMoreInteractions(engine);
+        verify(scriptExecutor).apply("clearHighlight();");
+        verifyNoMoreInteractions(scriptExecutor);
     }
 
     @Test
@@ -160,77 +135,77 @@ class ChatScriptsTest {
         String query = "hello";
         String script = "highlightMatches(" + MarkdownRenderer.jsStringLiteral(query) + ");";
 
-        when(engine.executeScript(script))
+        when(scriptExecutor.apply(script))
                 .thenThrow(new RuntimeException("JavaScript unavailable"));
 
         int result = scripts.highlightMatches(query);
 
         assertEquals(0, result);
-        verify(engine).executeScript(script);
-        verifyNoMoreInteractions(engine);
+        verify(scriptExecutor).apply(script);
+        verifyNoMoreInteractions(scriptExecutor);
     }
 
     @Test
     void clearHighlight_shouldCallCorrectJavaScriptFunction() {
         scripts.clearHighlight();
 
-        verify(engine).executeScript("clearHighlight();");
-        verifyNoMoreInteractions(engine);
+        verify(scriptExecutor).apply("clearHighlight();");
+        verifyNoMoreInteractions(scriptExecutor);
     }
 
     @Test
     void scrollToMatch_whenResultIsTrue_shouldReturnTrue() {
-        when(engine.executeScript("scrollToMatch(2);")).thenReturn(true);
+        when(scriptExecutor.apply("scrollToMatch(2);")).thenReturn(true);
 
         boolean result = scripts.scrollToMatch(2);
 
         assertTrue(result);
-        verify(engine).executeScript("scrollToMatch(2);");
-        verifyNoMoreInteractions(engine);
+        verify(scriptExecutor).apply("scrollToMatch(2);");
+        verifyNoMoreInteractions(scriptExecutor);
     }
 
     @Test
     void scrollToMatch_whenResultIsFalse_shouldReturnFalse() {
-        when(engine.executeScript("scrollToMatch(2);")).thenReturn(false);
+        when(scriptExecutor.apply("scrollToMatch(2);")).thenReturn(false);
 
         boolean result = scripts.scrollToMatch(2);
 
         assertFalse(result);
-        verify(engine).executeScript("scrollToMatch(2);");
-        verifyNoMoreInteractions(engine);
+        verify(scriptExecutor).apply("scrollToMatch(2);");
+        verifyNoMoreInteractions(scriptExecutor);
     }
 
     @Test
     void scrollToMatch_whenResultIsNotBoolean_shouldReturnFalse() {
-        when(engine.executeScript("scrollToMatch(2);")).thenReturn("invalid");
+        when(scriptExecutor.apply("scrollToMatch(2);")).thenReturn("invalid");
 
         boolean result = scripts.scrollToMatch(2);
 
         assertFalse(result);
-        verify(engine).executeScript("scrollToMatch(2);");
-        verifyNoMoreInteractions(engine);
+        verify(scriptExecutor).apply("scrollToMatch(2);");
+        verifyNoMoreInteractions(scriptExecutor);
     }
 
     @Test
     void scrollToMatch_whenExecutionFails_shouldReturnFalse() {
-        when(engine.executeScript("scrollToMatch(2);"))
+        when(scriptExecutor.apply("scrollToMatch(2);"))
                 .thenThrow(new RuntimeException("JavaScript unavailable"));
 
         boolean result = scripts.scrollToMatch(2);
 
         assertFalse(result);
-        verify(engine).executeScript("scrollToMatch(2);");
-        verifyNoMoreInteractions(engine);
+        verify(scriptExecutor).apply("scrollToMatch(2);");
+        verifyNoMoreInteractions(scriptExecutor);
     }
 
     @Test
     void executeScript_whenExecutionFails_shouldSwallowException() {
         doThrow(new RuntimeException("JavaScript unavailable"))
-                .when(engine).executeScript("beginStreaming();");
+                .when(scriptExecutor).apply("beginStreaming();");
 
         scripts.beginStreaming();
 
-        verify(engine).executeScript("beginStreaming();");
-        verifyNoMoreInteractions(engine);
+        verify(scriptExecutor).apply("beginStreaming();");
+        verifyNoMoreInteractions(scriptExecutor);
     }
 }

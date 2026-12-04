@@ -4,6 +4,8 @@ import javafx.scene.web.WebEngine;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.function.Function;
+
 /**
  * Typed wrapper over the JavaScript functions defined in chat.js.
  * <p>
@@ -20,10 +22,14 @@ public class ChatScripts {
 
     private static final Logger log = LoggerFactory.getLogger(ChatScripts.class);
 
-    private final WebEngine engine;
+    private final Function<String, Object> scriptExecutor;
 
     public ChatScripts(WebEngine engine) {
-        this.engine = engine;
+        this(engine::executeScript);
+    }
+
+    ChatScripts(Function<String, Object> scriptExecutor) {
+        this.scriptExecutor = scriptExecutor;
     }
 
     /** Creates the streaming placeholder for the incoming reply. */
@@ -70,9 +76,10 @@ public class ChatScripts {
             clearHighlight();
             return 0;
         }
+
         String escaped = MarkdownRenderer.jsStringLiteral(query);
         try {
-            Object result = engine.executeScript(
+            Object result = scriptExecutor.apply(
                     "highlightMatches(" + escaped + ");");
             if (result instanceof Number n) {
                 return n.intValue();
@@ -100,7 +107,7 @@ public class ChatScripts {
      */
     public boolean scrollToMatch(int index) {
         try {
-            Object result = engine.executeScript(
+            Object result = scriptExecutor.apply(
                     "scrollToMatch(" + index + ");");
             return Boolean.TRUE.equals(result);
         } catch (Exception e) {
@@ -111,7 +118,7 @@ public class ChatScripts {
 
     private void execute(String script) {
         try {
-            engine.executeScript(script);
+            scriptExecutor.apply(script);
         } catch (Exception e) {
             log.warn("executeScript failed: {} — {}", script, e.getMessage());
         }
