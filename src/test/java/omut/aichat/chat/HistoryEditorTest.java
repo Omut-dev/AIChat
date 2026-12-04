@@ -11,6 +11,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -388,5 +389,77 @@ class HistoryEditorTest {
                 .as("concurrent append/snapshot must not throw")
                 .isNull();
         assertThat(editor.snapshot()).hasSize(writers * perThread);
+    }
+
+    @Nested
+    @DisplayName("Snapshot cache")
+    class SnapshotCache {
+
+        @Test
+        @DisplayName("Repeated snapshot returns the same instance")
+        void repeatedSnapshotReturnsSameInstance() {
+            HistoryEditor editor = new HistoryEditor();
+            editor.append(user("u1"));
+
+            List<AIChatMessage> first = editor.snapshot();
+            List<AIChatMessage> second = editor.snapshot();
+
+            assertThat(second).isSameAs(first);
+        }
+
+        @Test
+        @DisplayName("Every mutation invalidates the cached snapshot")
+        void mutationsInvalidateSnapshot() {
+            assertSnapshotInvalidated(editor -> editor.append(user("u3")));
+            assertSnapshotInvalidated(editor -> editor.prepend(system("prompt")));
+            assertSnapshotInvalidated(editor -> editor.set(0, system("replacement")));
+            assertSnapshotInvalidated(HistoryEditor::removeFirst);
+            assertSnapshotInvalidated(editor -> editor.cutFrom(1));
+            assertSnapshotInvalidated(editor -> editor.cutAfter(0));
+            assertSnapshotInvalidated(HistoryEditor::clear);
+        }
+
+        @Test
+        @DisplayName("Previously returned snapshot remains unchanged")
+        void previousSnapshotRemainsUnchanged() {
+            HistoryEditor editor = new HistoryEditor();
+            editor.append(user("u1"));
+
+            List<AIChatMessage> snapshot = editor.snapshot();
+
+            editor.append(user("u2"));
+
+            assertThat(snapshot)
+                    .extracting(AIChatMessage::text)
+                    .containsExactly("u1");
+
+            assertThat(editor.snapshot())
+                    .extracting(AIChatMessage::text)
+                    .containsExactly("u1", "u2");
+        }
+
+        @Test
+        @DisplayName("Snapshot is immutable")
+        void snapshotIsImmutable() {
+            HistoryEditor editor = new HistoryEditor();
+            editor.append(user("u1"));
+
+            List<AIChatMessage> snapshot = editor.snapshot();
+
+            assertThatThrownBy(() -> snapshot.add(user("u2")))
+                    .isInstanceOf(UnsupportedOperationException.class);
+        }
+
+        private void assertSnapshotInvalidated(Consumer<HistoryEditor> mutation) {
+            HistoryEditor editor = new HistoryEditor();
+            editor.append(user("u1"));
+            editor.append(user("u2"));
+
+            List<AIChatMessage> before = editor.snapshot();
+
+            mutation.accept(editor);
+
+            assertThat(editor.snapshot()).isNotSameAs(before);
+        }
     }
 }

@@ -15,17 +15,24 @@ import java.util.List;
  * JavaFX thread (reads, edits, cancels) and the single
  * {@code chat-worker} thread (streaming completions, background
  * commands) may call in concurrently. {@link #snapshot()} returns
- * an immutable copy, so iterating over the result is safe even
+ * an immutable cached copy, so iterating over the result is safe even
  * while the editor is being mutated.
  */
 final class HistoryEditor {
 
     private final List<AIChatMessage> history = new ArrayList<>();
 
+    private volatile boolean dirty = true;
+    private List<AIChatMessage> cachedSnapshot;
+
     // --- Read ---
 
     synchronized List<AIChatMessage> snapshot() {
-        return List.copyOf(history);
+        if (dirty) {
+            cachedSnapshot = List.copyOf(history);
+            dirty = false;
+        }
+        return cachedSnapshot;
     }
 
     synchronized int size() {
@@ -63,31 +70,42 @@ final class HistoryEditor {
 
     synchronized void append(AIChatMessage message) {
         history.add(message);
+        invalidateSnapshot();
     }
 
     synchronized void prepend(AIChatMessage message) {
         history.addFirst(message);
+        invalidateSnapshot();
     }
 
     synchronized void set(int idx, AIChatMessage message) {
         history.set(idx, message);
+        invalidateSnapshot();
     }
 
     synchronized void removeFirst() {
         history.removeFirst();
+        invalidateSnapshot();
     }
 
     /** Removes the message at {@code idx} and everything after it. */
     synchronized void cutFrom(int idx) {
         history.subList(idx, history.size()).clear();
+        invalidateSnapshot();
     }
 
     /** Keeps the message at {@code idx}, removes everything after it. */
     synchronized void cutAfter(int idx) {
         history.subList(idx + 1, history.size()).clear();
+        invalidateSnapshot();
     }
 
     synchronized void clear() {
         history.clear();
+        invalidateSnapshot();
+    }
+
+    private void invalidateSnapshot() {
+        dirty = true;
     }
 }
