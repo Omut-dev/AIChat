@@ -52,7 +52,7 @@ class ChatViewListenerAdapterTest {
     }
 
     @Test
-    void onStatusChangedShouldDelegateToStatusController() throws Exception {
+    void onStatusChangedShouldDelegateToStatusController() {
         ChatViewListenerAdapter adapter = createAdapter();
 
         adapter.onStatusChanged(true);
@@ -63,7 +63,7 @@ class ChatViewListenerAdapterTest {
     }
 
     @Test
-    void onModelsLoadedShouldDelegateToStatusController() throws Exception {
+    void onModelsLoadedShouldDelegateToStatusController() {
         ChatViewListenerAdapter adapter = createAdapter();
         List<String> models = List.of("model-1", "model-2");
 
@@ -75,7 +75,7 @@ class ChatViewListenerAdapterTest {
     }
 
     @Test
-    void onModelChangedShouldDelegateToStatusController() throws Exception {
+    void onModelChangedShouldDelegateToStatusController() {
         ChatViewListenerAdapter adapter = createAdapter();
 
         adapter.onModelChanged("model-1");
@@ -104,7 +104,7 @@ class ChatViewListenerAdapterTest {
     }
 
     @Test
-    void onThinkingStartedShouldDelegateToStatusController() throws Exception {
+    void onThinkingStartedShouldDelegateToStatusController() {
         ChatViewListenerAdapter adapter = createAdapter();
 
         adapter.onThinkingStarted();
@@ -115,7 +115,7 @@ class ChatViewListenerAdapterTest {
     }
 
     @Test
-    void onThinkingFinishedShouldDelegateToStatusController() throws Exception {
+    void onThinkingFinishedShouldDelegateToStatusController() {
         ChatViewListenerAdapter adapter = createAdapter();
 
         adapter.onThinkingFinished();
@@ -126,7 +126,7 @@ class ChatViewListenerAdapterTest {
     }
 
     @Test
-    void onNoticeShouldDelegateTextAndLevelToStatusController() throws Exception {
+    void onNoticeShouldDelegateTextAndLevelToStatusController() {
         ChatViewListenerAdapter adapter = createAdapter();
 
         adapter.onNotice("Notice text", NoticeLevel.INFO);
@@ -137,8 +137,7 @@ class ChatViewListenerAdapterTest {
     }
 
     @Test
-    void onClearedShouldDelegateToPresenterAndRunActionOnJavaFxThread()
-            throws Exception {
+    void onClearedShouldDelegateToPresenterAndRunActionOnJavaFxThread() {
         ChatViewListenerAdapter adapter = createAdapter();
 
         adapter.onCleared();
@@ -151,7 +150,7 @@ class ChatViewListenerAdapterTest {
     }
 
     @Test
-    void onResponseTimeShouldDelegateToStatusController() throws Exception {
+    void onResponseTimeShouldDelegateToStatusController() {
         ChatViewListenerAdapter adapter = createAdapter();
 
         adapter.onResponseTime(1234L);
@@ -162,7 +161,7 @@ class ChatViewListenerAdapterTest {
     }
 
     @Test
-    void onRequestCancelledShouldDelegateToStatusController() throws Exception {
+    void onRequestCancelledShouldDelegateToStatusController() {
         ChatViewListenerAdapter adapter = createAdapter();
 
         adapter.onRequestCancelled();
@@ -173,7 +172,7 @@ class ChatViewListenerAdapterTest {
     }
 
     @Test
-    void onTokensPerSecondShouldDelegateToStatusController() throws Exception {
+    void onTokensPerSecondShouldDelegateToStatusController() {
         ChatViewListenerAdapter adapter = createAdapter();
 
         adapter.onTokensPerSecond(42.5);
@@ -189,7 +188,7 @@ class ChatViewListenerAdapterTest {
 
         adapter.onToken("chunk", "full text");
 
-        verify(presenter).onToken("chunk", "full text");
+        verify(presenter).onToken("full text");
     }
 
     private ChatViewListenerAdapter createAdapter() {
@@ -200,7 +199,7 @@ class ChatViewListenerAdapterTest {
         );
     }
 
-    private static void waitForJavaFx() throws InterruptedException {
+    private static void waitForJavaFx() {
         assertTimeoutPreemptively(
                 java.time.Duration.ofSeconds(TIMEOUT_SECONDS),
                 () -> {

@@ -180,8 +180,8 @@ class ChatPresenterTest {
         Thread.sleep(100);
 
         runOnFxThreadAndWait(() -> {
-            presenter.onToken("Hello", "Hello");
-            presenter.onToken(" world", "Hello world");
+            presenter.onToken("Hello");
+            presenter.onToken("Hello world");
         });
 
         waitForFxEvents();
