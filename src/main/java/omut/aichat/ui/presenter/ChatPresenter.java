@@ -77,7 +77,7 @@ public class ChatPresenter {
         Platform.runLater(this::renderTranscript);
     }
 
-    public void onToken(String chunk, String fullText) {
+    public void onToken(String fullText) {
         long now = System.nanoTime();
         if (now - lastStreamRenderNanos < STREAM_RENDER_INTERVAL_NANOS) {
             return;

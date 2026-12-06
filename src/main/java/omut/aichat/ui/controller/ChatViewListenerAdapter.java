@@ -94,6 +94,6 @@ public class ChatViewListenerAdapter implements ChatListener {
 
     @Override
     public void onToken(String chunk, String fullText) {
-        presenter.onToken(chunk, fullText);
+        presenter.onToken(fullText);
     }
 }

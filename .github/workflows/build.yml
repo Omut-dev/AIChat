@@ -38,7 +38,7 @@ jobs:
           restore-keys: ${{ runner.os }}-sonar
 
       - name: Build and test
-        run: mvn -B clean verify
+        run: xvfb-run -a mvn -B clean verify
 
       - name: SonarCloud analysis
         if: env.SONAR_TOKEN != ''
