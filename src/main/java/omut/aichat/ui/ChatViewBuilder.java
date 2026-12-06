@@ -162,7 +162,6 @@ public class ChatViewBuilder {
         statusLine.setAlignment(Pos.CENTER_LEFT);
         statusLine.setPadding(new Insets(0, 10, 8, 10));
 
-        VBox root = new VBox(menuBar, toolBar, chatView, inputBox, statusLine);
-        return root;
+        return new VBox(menuBar, toolBar, chatView, inputBox, statusLine);
     }
 }
