@@ -25,4 +25,6 @@ module omut.aichat {
     exports omut.aichat.service;
     exports omut.aichat.ui;
     exports omut.aichat.utils;
+    exports omut.aichat.ui.controller;
+    exports omut.aichat.ui.presenter;
 }

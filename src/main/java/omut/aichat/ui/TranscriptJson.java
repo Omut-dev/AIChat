@@ -25,7 +25,7 @@ import java.util.function.Function;
  * element wraps them, which {@code data-*} attributes to set, and how
  * to decorate the result.
  */
-final class TranscriptJson {
+public final class TranscriptJson {
 
     private static final Logger log = LoggerFactory.getLogger(TranscriptJson.class);
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -36,11 +36,11 @@ final class TranscriptJson {
     private final MarkdownRenderer markdown;
     private final Function<String, String> htmlRenderer;
 
-    TranscriptJson(MarkdownRenderer markdown) {
+    public TranscriptJson(MarkdownRenderer markdown) {
         this(markdown, markdown::renderToHtml);
     }
 
-    TranscriptJson(
+    public TranscriptJson(
             MarkdownRenderer markdown,
             Function<String, String> htmlRenderer
     ) {
@@ -53,6 +53,10 @@ final class TranscriptJson {
      * {@code { "id": "...", "role": "USER|ASSISTANT|SYSTEM",
      *           "html": "<p>...</p>", "editable": true|false }}.
      * <p>
+     * {@code editable} is {@code true} only for the last USER message.
+     * When the history contains no USER messages, {@code editable}
+     * is {@code false} for every row.
+     * <p>
      * HTML is cached by message ID. Cached entries are invalidated
      * when the formatted Markdown changes or the message is removed
      * from the history.
@@ -61,7 +65,7 @@ final class TranscriptJson {
      * strings and booleans in) returns an empty array so the UI
      * clears rather than crashes.
      */
-    synchronized String toJson(List<AIChatMessage> history) {
+    public synchronized String toJson(List<AIChatMessage> history) {
         String lastUserId = lastUserId(history);
         ArrayNode array = MAPPER.createArrayNode();
 
@@ -82,7 +86,9 @@ final class TranscriptJson {
             String html = getHtml(message.id(), formattedMarkdown);
 
             node.put("html", html);
-            node.put("editable", message.id().equals(lastUserId));
+            // Explicit contract: editable only for the last USER message.
+            // Objects.equals is null-safe when there are no USER messages.
+            node.put("editable", Objects.equals(message.id(), lastUserId));
         }
 
         try {
