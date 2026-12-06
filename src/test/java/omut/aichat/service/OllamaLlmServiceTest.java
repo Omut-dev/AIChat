@@ -31,6 +31,7 @@ class OllamaLlmServiceTest {
 
     private StubHttpServer server;
     private AppConfig config;
+    private OllamaHttpClient httpClient;
 
     @BeforeEach
     void setUp() throws IOException {
@@ -40,6 +41,8 @@ class OllamaLlmServiceTest {
         when(config.getBaseUrl()).thenReturn(server.baseUrl());
         when(config.requestTimeoutMinutes()).thenReturn(5);
         when(config.temperature()).thenReturn(0.5);
+
+        httpClient = mock(OllamaHttpClient.class);
     }
 
     @AfterEach
@@ -50,113 +53,82 @@ class OllamaLlmServiceTest {
     }
 
     @Nested
-    @DisplayName("isAvailable")
-    class IsAvailable {
+    @DisplayName("HTTP client delegation")
+    class HttpClientDelegation {
 
         @Test
-        @DisplayName("Returns true when /api/tags responds 200")
-        void ok() {
-            respondWith(200);
-            OllamaLlmService service = new OllamaLlmService(config, "qwen2.5:7b");
+        @DisplayName("Delegates isAvailable to HTTP client")
+        void delegatesIsAvailable() {
+            when(httpClient.isAvailable(server.baseUrl())).thenReturn(true);
+
+            OllamaLlmService service = new OllamaLlmService(
+                    config,
+                    "qwen2.5:7b",
+                    _ -> mock(StreamingChatModel.class),
+                    httpClient
+            );
 
             assertThat(service.isAvailable()).isTrue();
+
+            verify(httpClient).isAvailable(server.baseUrl());
         }
 
         @Test
-        @DisplayName("Returns false when /api/tags responds 500")
-        void serverError() {
-            respondWith(500);
-            OllamaLlmService service = new OllamaLlmService(config, "qwen2.5:7b");
+        @DisplayName("Returns false when HTTP client reports server unavailable")
+        void returnsFalseWhenServerUnavailable() {
+            when(httpClient.isAvailable(server.baseUrl())).thenReturn(false);
+
+            OllamaLlmService service = new OllamaLlmService(
+                    config,
+                    "qwen2.5:7b",
+                    _ -> mock(StreamingChatModel.class),
+                    httpClient
+            );
 
             assertThat(service.isAvailable()).isFalse();
+
+            verify(httpClient).isAvailable(server.baseUrl());
         }
 
         @Test
-        @DisplayName("Returns false when /api/tags responds 404")
-        void notFound() {
-            respondWith(404);
-            OllamaLlmService service = new OllamaLlmService(config, "qwen2.5:7b");
+        @DisplayName("Delegates listModels to HTTP client")
+        void delegatesListModels() {
+            List<String> models = List.of(
+                    "qwen2.5:7b",
+                    "llama3.1:8b",
+                    "gemma2:2b"
+            );
 
-            assertThat(service.isAvailable()).isFalse();
-        }
+            when(httpClient.listModels(server.baseUrl())).thenReturn(models);
 
-        @Test
-        @DisplayName("Returns false when the server is not listening")
-        void connectionRefused() {
-            int port = server.port();
-            server.close();
-            server = null;
-
-            when(config.getBaseUrl()).thenReturn("http://127.0.0.1:" + port);
-            OllamaLlmService service = new OllamaLlmService(config, "qwen2.5:7b");
-
-            assertThat(service.isAvailable()).isFalse();
-        }
-    }
-
-    @Nested
-    @DisplayName("listModels")
-    class ListModels {
-
-        @Test
-        @DisplayName("Parses model names from /api/tags response")
-        void parsesNames() {
-            server.route(200, """
-                    {
-                      "models": [
-                        {"name": "qwen2.5:7b"},
-                        {"name": "llama3.1:8b"},
-                        {"name": "gemma2:2b"}
-                      ]
-                    }
-                    """);
-
-            OllamaLlmService service = new OllamaLlmService(config, "qwen2.5:7b");
+            OllamaLlmService service = new OllamaLlmService(
+                    config,
+                    "qwen2.5:7b",
+                    _ -> mock(StreamingChatModel.class),
+                    httpClient
+            );
 
             assertThat(service.listModels())
                     .containsExactly("qwen2.5:7b", "llama3.1:8b", "gemma2:2b");
+
+            verify(httpClient).listModels(server.baseUrl());
         }
 
         @Test
-        @DisplayName("Returns empty list when models array is empty")
-        void emptyModels() {
-            server.route(200, "{\"models\":[]}");
+        @DisplayName("Returns empty list when HTTP client returns no models")
+        void returnsEmptyListWhenNoModelsAvailable() {
+            when(httpClient.listModels(server.baseUrl())).thenReturn(List.of());
 
-            OllamaLlmService service = new OllamaLlmService(config, "qwen2.5:7b");
-
-            assertThat(service.listModels()).isEmpty();
-        }
-
-        @Test
-        @DisplayName("Returns empty list on server error")
-        void serverError() {
-            respondWith(500);
-            OllamaLlmService service = new OllamaLlmService(config, "qwen2.5:7b");
+            OllamaLlmService service = new OllamaLlmService(
+                    config,
+                    "qwen2.5:7b",
+                    _ -> mock(StreamingChatModel.class),
+                    httpClient
+            );
 
             assertThat(service.listModels()).isEmpty();
-        }
 
-        @Test
-        @DisplayName("Returns empty list on malformed JSON")
-        void malformedJson() {
-            server.route(200, "not json");
-
-            OllamaLlmService service = new OllamaLlmService(config, "qwen2.5:7b");
-
-            assertThat(service.listModels()).isEmpty();
-        }
-
-        @Test
-        @DisplayName("Returns empty list when connection refused")
-        void connectionRefused() {
-            int port = server.port();
-            server.close();
-            server = null;
-
-            when(config.getBaseUrl()).thenReturn("http://127.0.0.1:" + port);
-            OllamaLlmService service = new OllamaLlmService(config, "qwen2.5:7b");
-
-            assertThat(service.listModels()).isEmpty();
+            verify(httpClient).listModels(server.baseUrl());
         }
     }
 
@@ -270,12 +242,18 @@ class OllamaLlmServiceTest {
             CountDownLatch latch = new CountDownLatch(1);
 
             service.askStreaming(history, new StreamingCallback() {
-                @Override public void onToken(String chunk, String fullText) {}
-                @Override public void onComplete(LlmResponse response) {
+                @Override
+                public void onToken(String chunk, String fullText) {
+                }
+
+                @Override
+                public void onComplete(LlmResponse response) {
                     result.set(response);
                     latch.countDown();
                 }
-                @Override public void onError(Throwable error) {
+
+                @Override
+                public void onError(Throwable error) {
                     latch.countDown();
                 }
             });
@@ -296,12 +274,21 @@ class OllamaLlmServiceTest {
             CountDownLatch latch = new CountDownLatch(1);
 
             service.askStreaming(history, new StreamingCallback() {
-                @Override public void onToken(String chunk, String fullText) {
+                @Override
+                public void onToken(String chunk, String fullText) {
                     chunks.add(chunk);
                     fullTexts.add(fullText);
                 }
-                @Override public void onComplete(LlmResponse response) { latch.countDown(); }
-                @Override public void onError(Throwable error) { latch.countDown(); }
+
+                @Override
+                public void onComplete(LlmResponse response) {
+                    latch.countDown();
+                }
+
+                @Override
+                public void onError(Throwable error) {
+                    latch.countDown();
+                }
             });
 
             assertThat(await(latch)).isTrue();
@@ -319,9 +306,17 @@ class OllamaLlmServiceTest {
             CountDownLatch latch = new CountDownLatch(1);
 
             service.askStreaming(history, new StreamingCallback() {
-                @Override public void onToken(String chunk, String fullText) {}
-                @Override public void onComplete(LlmResponse response) { latch.countDown(); }
-                @Override public void onError(Throwable error) {
+                @Override
+                public void onToken(String chunk, String fullText) {
+                }
+
+                @Override
+                public void onComplete(LlmResponse response) {
+                    latch.countDown();
+                }
+
+                @Override
+                public void onError(Throwable error) {
                     captured.set(error);
                     latch.countDown();
                 }
@@ -352,21 +347,23 @@ class OllamaLlmServiceTest {
 
             OllamaLlmService service = new OllamaLlmService(config, "qwen2.5:7b", _ -> hangingModel);
 
-            Thread firstRequest = new Thread(() -> service.askStreaming(List.of(AIChatMessage.user("hi")), new StreamingCallback() {
-                @Override public void onToken(String chunk, String fullText) {}
-                @Override public void onComplete(LlmResponse response) {}
-                @Override public void onError(Throwable error) {}
-            }));
-            firstRequest.start();
+            Thread firstRequest = createFirstRequest(service);
 
             assertThat(modelEntered.await(5, TimeUnit.SECONDS)).isTrue();
 
             AtomicReference<Throwable> error = new AtomicReference<>();
             CountDownLatch latch = new CountDownLatch(1);
             service.askStreaming(List.of(AIChatMessage.user("hi")), new StreamingCallback() {
-                @Override public void onToken(String chunk, String fullText) {}
-                @Override public void onComplete(LlmResponse response) {}
-                @Override public void onError(Throwable e) {
+                @Override
+                public void onToken(String chunk, String fullText) {
+                }
+
+                @Override
+                public void onComplete(LlmResponse response) {
+                }
+
+                @Override
+                public void onError(Throwable e) {
                     error.set(e);
                     latch.countDown();
                 }
@@ -379,6 +376,26 @@ class OllamaLlmServiceTest {
             service.cancelCurrentRequest();
             unblock.countDown();
             firstRequest.join(5000);
+        }
+
+        private static @NonNull Thread createFirstRequest(OllamaLlmService service) {
+            Thread firstRequest = new Thread(() -> service.askStreaming(
+                    List.of(AIChatMessage.user("hi")),
+                    new StreamingCallback() {
+                        @Override
+                        public void onToken(String chunk, String fullText) {
+                        }
+
+                        @Override
+                        public void onComplete(LlmResponse response) {
+                        }
+
+                        @Override
+                        public void onError(Throwable error) {
+                        }
+                    }));
+            firstRequest.start();
+            return firstRequest;
         }
 
         @Test
@@ -394,15 +411,7 @@ class OllamaLlmServiceTest {
 
             OllamaLlmService service = new OllamaLlmService(config, "qwen2.5:7b", _ -> model);
 
-            Thread requestThread = new Thread(() -> service.askStreaming(
-                    List.of(AIChatMessage.user("hi")),
-                    new StreamingCallback() {
-                        @Override public void onToken(String chunk, String fullText) {}
-                        @Override public void onComplete(LlmResponse response) {}
-                        @Override public void onError(Throwable error) {}
-                    }
-            ));
-            requestThread.start();
+            Thread requestThread = createFirstRequest(service);
 
             assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
 
@@ -432,9 +441,6 @@ class OllamaLlmServiceTest {
             Thread requestThread = createRequestThread(service, receivedTokens);
 
             assertThat(modelEntered.await(5, TimeUnit.SECONDS)).isTrue();
-
-            service.cancelCurrentRequest();
-            releaseRequest.countDown();
 
             service.cancelCurrentRequest();
             releaseRequest.countDown();
@@ -473,15 +479,28 @@ class OllamaLlmServiceTest {
 
             CountDownLatch latch = new CountDownLatch(1);
             service.askStreaming(history, new StreamingCallback() {
-                @Override public void onToken(String chunk, String fullText) {}
-                @Override public void onComplete(LlmResponse response) { latch.countDown(); }
-                @Override public void onError(Throwable error) { latch.countDown(); }
+                @Override
+                public void onToken(String chunk, String fullText) {
+                }
+
+                @Override
+                public void onComplete(LlmResponse response) {
+                    latch.countDown();
+                }
+
+                @Override
+                public void onError(Throwable error) {
+                    latch.countDown();
+                }
             });
 
             assertThat(await(latch)).isTrue();
         }
 
-        private static @NonNull Thread createRequestThread(OllamaLlmService service, List<String> receivedTokens) {
+        private static @NonNull Thread createRequestThread(
+                OllamaLlmService service,
+                List<String> receivedTokens
+        ) {
             Thread requestThread = new Thread(() -> service.askStreaming(
                     List.of(AIChatMessage.user("hi")),
                     new StreamingCallback() {
@@ -491,10 +510,12 @@ class OllamaLlmServiceTest {
                         }
 
                         @Override
-                        public void onComplete(LlmResponse response) {}
+                        public void onComplete(LlmResponse response) {
+                        }
 
                         @Override
-                        public void onError(Throwable error) {}
+                        public void onError(Throwable error) {
+                        }
                     }
             ));
 
@@ -510,9 +531,5 @@ class OllamaLlmServiceTest {
                 return false;
             }
         }
-    }
-
-    private void respondWith(int status) {
-        server.route(status);
     }
 }

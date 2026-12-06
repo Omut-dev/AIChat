@@ -12,6 +12,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import omut.aichat.service.OllamaHttpClient;
 
 import java.util.concurrent.CompletableFuture;
 
@@ -21,7 +22,7 @@ import java.util.concurrent.CompletableFuture;
  * endpoint of the entered host/port and reports the result inline.
  * <p>
  * Returns a {@link Result} snapshot on OK, or {@code null} if
- * cancelled. Validation happens live: OK is disabled until name and
+ * canceled. Validation happens live: OK is disabled until name and
  * host are non-blank and port is within range.
  * <p>
  * The dialog is deliberately unaware of the server id and the
@@ -37,6 +38,7 @@ public class ServerEditDialog extends Dialog<ServerEditDialog.Result> {
 
     private static final PseudoClass INVALID = PseudoClass.getPseudoClass("invalid");
     private static final String PROTOCOL = "http";
+    private static final OllamaHttpClient HTTP_CLIENT = new OllamaHttpClient();
 
     /** Immutable snapshot of the edited fields. */
     public record Result(String name, String host, int port) {}
@@ -66,7 +68,7 @@ public class ServerEditDialog extends Dialog<ServerEditDialog.Result> {
         testResult.getStyleClass().add("muted");
         testResult.setMinWidth(180);
 
-        testButton.setOnAction(e -> runTest(
+        testButton.setOnAction(_ -> runTest(
                 hostField.getText(), portField.getText(), testButton, testResult));
 
         GridPane grid = new GridPane();
@@ -148,7 +150,7 @@ public class ServerEditDialog extends Dialog<ServerEditDialog.Result> {
         result.getStyleClass().removeAll("test-ok", "test-fail");
 
         CompletableFuture
-                .supplyAsync(() -> OllamaPing.ping(PROTOCOL, trimmedHost, port))
+                .supplyAsync(() -> HTTP_CLIENT.ping(PROTOCOL, trimmedHost, port))
                 .whenComplete((message, error) -> Platform.runLater(() -> {
                     testButton.setDisable(false);
                     if (error != null || message == null) {

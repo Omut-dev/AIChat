@@ -1,7 +1,6 @@
+
 package omut.aichat.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.SystemMessage;
@@ -20,9 +19,6 @@ import omut.aichat.config.AppConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.IOException;
-import java.net.HttpURLConnection;
-import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,10 +32,10 @@ import java.util.function.Function;
 public class OllamaLlmService implements LlmService {
 
     private static final Logger log = LoggerFactory.getLogger(OllamaLlmService.class);
-    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private final AppConfig config;
     private final Function<String, StreamingChatModel> modelFactory;
+    private final OllamaHttpClient httpClient;
     private final AtomicReference<StreamingRequest> activeRequest = new AtomicReference<>();
 
     private volatile String currentModel;
@@ -57,8 +53,21 @@ public class OllamaLlmService implements LlmService {
             String initialModel,
             Function<String, StreamingChatModel> modelFactory
     ) {
+        this(config, initialModel, modelFactory, new OllamaHttpClient());
+    }
+
+    /**
+     * Package-private constructor for tests with a mock HTTP client.
+     */
+    OllamaLlmService(
+            AppConfig config,
+            String initialModel,
+            Function<String, StreamingChatModel> modelFactory,
+            OllamaHttpClient httpClient
+    ) {
         this.config = config;
         this.modelFactory = modelFactory;
+        this.httpClient = httpClient;
         switchModel(initialModel);
     }
 
@@ -75,37 +84,12 @@ public class OllamaLlmService implements LlmService {
 
     @Override
     public boolean isAvailable() {
-        HttpURLConnection connection = null;
-        try {
-            connection = openTagsConnection(1500);
-            return connection.getResponseCode() == 200;
-        } catch (Exception e) {
-            return false;
-        } finally {
-            if (connection != null) {
-                connection.disconnect();
-            }
-        }
+        return httpClient.isAvailable(config.getBaseUrl());
     }
 
     @Override
     public List<String> listModels() {
-        List<String> result = new ArrayList<>();
-        HttpURLConnection connection = null;
-        try {
-            connection = openTagsConnection(2000);
-            JsonNode root = MAPPER.readTree(connection.getInputStream());
-            for (JsonNode node : root.get("models")) {
-                result.add(node.get("name").asText());
-            }
-        } catch (Exception e) {
-            log.warn("Failed to list models from {}: {}", config.getBaseUrl(), e.getMessage());
-        } finally {
-            if (connection != null) {
-                connection.disconnect();
-            }
-        }
-        return result;
+        return httpClient.listModels(config.getBaseUrl());
     }
 
     @Override
@@ -232,15 +216,6 @@ public class OllamaLlmService implements LlmService {
             case ASSISTANT -> AiMessage.from(msg.text());
             case SYSTEM -> SystemMessage.from(msg.text());
         };
-    }
-
-    private HttpURLConnection openTagsConnection(int timeoutMillis) throws IOException {
-        HttpURLConnection connection = (HttpURLConnection)
-                URI.create(config.getBaseUrl() + "/api/tags").toURL().openConnection();
-        connection.setRequestMethod("GET");
-        connection.setConnectTimeout(timeoutMillis);
-        connection.setReadTimeout(timeoutMillis);
-        return connection;
     }
 
     private static class StreamingRequest {
